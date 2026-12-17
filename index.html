@@ -131,7 +131,10 @@ input[type=checkbox]{width:22px;height:22px;accent-color:var(--red);vertical-ali
 <dialog id="dSet">
   <h2>Instellingen</h2>
   <div class="row"><label for="sSens">Gevoeligheid <span id="sSensV"></span></label><input type="range" id="sSens" min="1" max="10" step="1"></div>
-  <div class="row" id="zoomRow" hidden><label for="sZoom">Camera-zoom <span id="sZoomV"></span></label><input type="range" id="sZoom" min="1" max="1" step="0.1"></div>
+  <div class="row"><label for="sCam">Lens</label><select id="sCam"><option value="">Start eerst de camera</option></select></div>
+  <div class="row"><label for="sDz">Digitale zoom <span id="sDzV"></span></label><input type="range" id="sDz" min="1" max="4" step="0.1"></div>
+  <div class="row"><button id="sFit" style="flex:1">Zoom op het bord</button></div>
+  <div class="row" id="zoomRow" hidden><label for="sZoom">Lens-zoom <span id="sZoomV"></span></label><input type="range" id="sZoom" min="1" max="1" step="0.1"></div>
   <div class="row"><label><input type="checkbox" id="sAuto"> Pijlen automatisch herkennen</label></div>
   <div class="row"><label><input type="checkbox" id="sVoice"> Score omroepen</label></div>
   <div class="row"><label><input type="checkbox" id="sDebug"> Laat zien wat de camera ziet veranderen</label></div>
@@ -155,7 +158,7 @@ const TNAMES=['dubbel 20 (boven)','dubbel 6 (rechts)','dubbel 3 (onder)','dubbel
 const KEY='dartcam.v1';
 
 /* ---------- opslag ---------- */
-let S={cal:null,set:{sens:5,auto:true,voice:true,debug:false,zoom:1},game:null};
+let S={cal:null,set:{sens:5,auto:true,voice:true,debug:false,zoom:1,dz:1,cam:''},game:null};
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s){S.cal=s.cal||null;Object.assign(S.set,s.set||{});S.game=s.game||null}}catch(e){}
 const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 
@@ -268,7 +271,7 @@ $('fNew').onsubmit=e=>{e.preventDefault();const names=['nP1','nP2','nP3','nP4'].
   newGame(+$('nGame').value,$('nDbl').checked,names.length?names:['Speler 1']);$('dNew').close();resetRefs()};
 
 /* ---------- instellingen ---------- */
-function syncSet(){$('sSens').value=S.set.sens;$('sSensV').textContent=S.set.sens;$('sAuto').checked=S.set.auto;$('sVoice').checked=S.set.voice;$('sDebug').checked=S.set.debug;$('sZoom').value=S.set.zoom;$('sZoomV').textContent=S.set.zoom+'×'}
+function syncSet(){$('sSens').value=S.set.sens;$('sSensV').textContent=S.set.sens;$('sAuto').checked=S.set.auto;$('sVoice').checked=S.set.voice;$('sDebug').checked=S.set.debug;$('sZoom').value=S.set.zoom;$('sZoomV').textContent=S.set.zoom+'×';$('sDz').value=S.set.dz;$('sDzV').textContent=(+S.set.dz).toFixed(1)+'×'}
 $('bSet').onclick=()=>{syncSet();$('dSet').showModal()};
 $('sClose').onclick=()=>$('dSet').close();
 $('sSens').oninput=e=>{S.set.sens=+e.target.value;syncSet();save()};
@@ -276,25 +279,61 @@ $('sAuto').onchange=e=>{S.set.auto=e.target.checked;save();resetRefs()};
 $('sVoice').onchange=e=>{S.set.voice=e.target.checked;save()};
 $('sDebug').onchange=e=>{S.set.debug=e.target.checked;save();drawOv()};
 $('sZoom').oninput=e=>{S.set.zoom=+e.target.value;syncSet();save();applyZoom()};
+$('sDz').oninput=e=>{S.set.dz=+e.target.value;syncSet();save();setView()};
+$('sFit').onclick=()=>{if(!H){toast('Kalibreer eerst het bord');return}fitBoard();syncSet();save()};
+$('sCam').onchange=e=>{S.set.cam=e.target.value;save();openCam(true)};
 
 /* ---------- camera ---------- */
 const vid=$('vid'),ov=$('ov'),octx=ov.getContext('2d');
 let track=null,VW=0,VH=0,H=null,Hi=null;
-async function startCam(){
+const SIZE={width:{ideal:1920},height:{ideal:1080}};
+const isBack=l=>/back|rear|achter|environment|facing back/i.test(l);
+const isOdd=l=>/ultra|wide angle|groothoek|0[.,]5|dual|triple|tele|depth|macro|infra|ir\b/i.test(l);
+let looping=false;
+async function getStream(id){return navigator.mediaDevices.getUserMedia({audio:false,video:id?{deviceId:{exact:id},...SIZE}:{facingMode:{ideal:'environment'},...SIZE}})}
+async function listCams(){
+  let ds=[];try{ds=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput')}catch(e){}
+  const cur=track?.getSettings?.().deviceId||'';
+  $('sCam').innerHTML=ds.map((d,i)=>`<option value="${esc(d.deviceId)}">${esc(d.label||'Camera '+(i+1))}</option>`).join('')||'<option value="">Geen camera gevonden</option>';
+  $('sCam').value=cur;return ds;
+}
+async function openCam(changed){
   try{
-    const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+    if(track)vid.srcObject?.getTracks().forEach(t=>t.stop());
+    let st;try{st=await getStream(S.set.cam)}catch(e){S.set.cam='';st=await getStream('')}
     vid.srcObject=st;track=st.getVideoTracks()[0];await vid.play();
+    // eerste keer: kies de gewone achterlens in plaats van groothoek/ultra-wide
+    const ds=await listCams();
+    if(!S.set.cam&&ds.length>1){const lb=d=>d.label||'',cur=track.getSettings?.().deviceId,curD=ds.find(d=>d.deviceId===cur);
+      const best=ds.find(d=>isBack(lb(d))&&!isOdd(lb(d)))||ds.find(d=>isBack(lb(d)));
+      if(best&&best.deviceId!==cur&&(!curD||isOdd(lb(curD))||!isBack(lb(curD)))){st.getTracks().forEach(t=>t.stop());st=await getStream(best.deviceId);vid.srcObject=st;track=st.getVideoTracks()[0];await vid.play()}
+      S.set.cam=track.getSettings?.().deviceId||'';save();$('sCam').value=S.set.cam}
   }catch(e){status('Geen camera');toast('Camera niet beschikbaar: geef toestemming, en open de pagina via https');return}
   await new Promise(r=>{if(vid.videoWidth)r();else vid.onloadedmetadata=r});
   VW=vid.videoWidth;VH=vid.videoHeight;document.documentElement.style.setProperty('--ar',VW/VH);
   $('nocam').hidden=true;
-  try{const cap=track.getCapabilities?.();if(cap&&cap.zoom){$('zoomRow').hidden=false;$('sZoom').min=cap.zoom.min;$('sZoom').max=Math.min(cap.zoom.max,8);$('sZoom').step=cap.zoom.step||0.1;applyZoom()}}catch(e){}
+  $('zoomRow').hidden=true;
+  try{const cap=track.getCapabilities?.();if(cap&&cap.zoom&&cap.zoom.max>cap.zoom.min){$('zoomRow').hidden=false;$('sZoom').min=cap.zoom.min;$('sZoom').max=Math.min(cap.zoom.max,8);$('sZoom').step=cap.zoom.step||0.1;applyZoom()}}catch(e){}
   try{await navigator.wakeLock?.request('screen')}catch(e){}
   sizeOv();
-  if(S.cal&&S.cal.length===4){buildH();status('Kijkt mee','on')}else startCal();
-  loop();
+  if(changed){toast('Andere lens: kalibreer het bord opnieuw');startCal()}
+  else if(S.cal&&S.cal.length===4){buildH();status('Kijkt mee','on')}else startCal();
+  setView();
+  if(!looping){looping=true;loop()}
 }
-function applyZoom(){try{track&&track.applyConstraints({advanced:[{zoom:S.set.zoom}]})}catch(e){}}
+const startCam=()=>openCam(false);
+function applyZoom(){try{track&&track.applyConstraints({advanced:[{zoom:S.set.zoom}]}).catch(()=>{})}catch(e){}}
+/* digitale zoom: zichtbaar venster = [x0,x0+1/z] x [y0,y0+1/z] in genormaliseerde beeldcoordinaten */
+const V={x0:0,y0:0,z:1};
+function setView(){
+  const z=Math.max(1,+S.set.dz||1);let cx=.5,cy=.5;
+  if(H){const[u,v]=ap(H,0,0);cx=u/VW;cy=v/VH}
+  V.z=z;V.x0=Math.min(Math.max(cx-.5/z,0),1-1/z);V.y0=Math.min(Math.max(cy-.5/z,0),1-1/z);
+  vid.style.transformOrigin='0 0';vid.style.transform=`scale(${z}) translate(${-V.x0*100}%,${-V.y0*100}%)`;drawOv();
+}
+function fitBoard(){let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(let a=0;a<36;a++){const[u,v]=ap(H,230*Math.cos(a/36*2*Math.PI),230*Math.sin(a/36*2*Math.PI));x0=Math.min(x0,u);y0=Math.min(y0,v);x1=Math.max(x1,u);y1=Math.max(y1,v)}
+  S.set.dz=Math.round(Math.min(4,Math.max(1,Math.min(VW/(x1-x0),VH/(y1-y0))))*10)/10;setView()}
 $('bStart').onclick=startCam;
 document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&track)try{await navigator.wakeLock?.request('screen')}catch(e){}});
 
@@ -308,8 +347,8 @@ function calMsg(){const n=S.cal.length;$('calmsg').textContent=n<4?`Tik op de bu
 function buildH(){const pts=S.cal.map(([u,v])=>[u*VW,v*VH]);H=solveH(TARGET,pts);Hi=H&&inv(H);setupProc()}
 $('bCal').onclick=startCal;
 $('calRedo').onclick=startCal;
-$('calDone').onclick=()=>{calMode=false;$('calbar').classList.remove('show');save();buildH();resetRefs();status('Kijkt mee','on');drawOv()};
-const norm=e=>{const r=ov.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
+$('calDone').onclick=()=>{calMode=false;$('calbar').classList.remove('show');buildH();if(S.set.dz<=1.05)fitBoard();save();setView();resetRefs();status('Kijkt mee','on');drawOv()};
+const norm=e=>{const r=ov.getBoundingClientRect();return[V.x0+(e.clientX-r.left)/r.width/V.z,V.y0+(e.clientY-r.top)/r.height/V.z]};
 ov.addEventListener('pointerdown',e=>{
   if(!VW)return;const p=norm(e);
   if(calMode){
@@ -323,14 +362,14 @@ ov.addEventListener('pointerdown',e=>{
 ov.addEventListener('pointermove',e=>{if(drag<0)return;const p=norm(e).map(v=>Math.min(1,Math.max(0,v)));S.cal[drag]=p;if(S.cal.length===4)buildH();loupe(p);drawOv()});
 const endDrag=()=>{drag=-1;$('loupe').style.display='none'};
 ov.addEventListener('pointerup',endDrag);ov.addEventListener('pointercancel',endDrag);
-function loupe(p){const l=$('loupe'),c=l.getContext('2d'),s=60*VW/1000;l.style.display='block';l.style.left=(p[0]>.5?'8px':'auto');l.style.right=(p[0]>.5?'auto':'8px');
+function loupe(p){const l=$('loupe'),c=l.getContext('2d'),s=60*VW/1000/V.z;l.style.display='block';l.style.left=(p[0]>.5?'8px':'auto');l.style.right=(p[0]>.5?'auto':'8px');
   c.drawImage(vid,p[0]*VW-s,p[1]*VH-s,2*s,2*s,0,0,220,220);c.strokeStyle='#d7263d';c.lineWidth=2;c.beginPath();c.moveTo(110,90);c.lineTo(110,130);c.moveTo(90,110);c.lineTo(130,110);c.stroke()}
 
 /* ---------- overlay ---------- */
 let dbg=null,dbgT=0;
 function drawOv(){
   const w=ov.width,h=ov.height;octx.clearRect(0,0,w,h);if(!VW)return;
-  const sx=w/VW,sy=h/VH,P=(x,y)=>{const[u,v]=ap(H,x,y);return[u*sx,v*sy]};
+  const sx=w*V.z/VW,sy=h*V.z/VH,ox=V.x0*w*V.z,oy=V.y0*h*V.z;octx.save();octx.translate(-ox,-oy);const P=(x,y)=>{const[u,v]=ap(H,x,y);return[u*sx,v*sy]};
   if(S.set.debug&&dbg&&performance.now()-dbgT<4000){octx.fillStyle='rgba(255,220,0,.6)';const k=dbg.k;
     for(const i of dbg.px){const x=i%dbg.W,y=(i/dbg.W)|0;octx.fillRect((dbg.sx+x/k)*sx,(dbg.sy+y/k)*sy,Math.max(1,sx/k),Math.max(1,sy/k))}}
   if(H){
@@ -340,8 +379,9 @@ function drawOv(){
     octx.fillStyle='#fff';octx.font=`600 ${Math.round(w/45)}px Inter,sans-serif`;octx.textAlign='center';octx.textBaseline='middle';
     if(calMode)ORDER.forEach((n,i)=>{const a=(90-18*i)*Math.PI/180,[x,y]=P(190*Math.cos(a),190*Math.sin(a));octx.fillText(n,x,y)});
   }
-  if(calMode)S.cal.forEach(([u,v],i)=>{octx.beginPath();octx.arc(u*w,v*h,Math.max(8,w/70),0,7);octx.fillStyle='rgba(215,38,61,.8)';octx.fill();octx.fillStyle='#fff';octx.fillText(i+1,u*w,v*h)});
+  if(calMode)S.cal.forEach(([u,v],i)=>{octx.beginPath();octx.arc(u*VW*sx,v*VH*sy,Math.max(8,w/70),0,7);octx.fillStyle='rgba(215,38,61,.8)';octx.fill();octx.fillStyle='#fff';octx.fillText(i+1,u*VW*sx,v*VH*sy)});
   const t=lastTurn();if(t&&!t.done)t.darts.forEach(d=>{if(!d.tip)return;const x=d.tip[0]*sx,y=d.tip[1]*sy;octx.beginPath();octx.arc(x,y,Math.max(6,w/90),0,7);octx.strokeStyle='#d7263d';octx.lineWidth=3;octx.stroke();octx.fillStyle='#fff';octx.font=`700 ${Math.round(w/35)}px "Barlow Condensed",sans-serif`;octx.fillText(lab(d),x,y-w/40)});
+  octx.restore();
 }
 
 /* ---------- herkenning ---------- */
