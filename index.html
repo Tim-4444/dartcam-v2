@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0e0f0e">
+<title>Dartcam</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0e0f0e;--card:#181a18;--line:#2a2d2a;--ink:#f3ead8;--mute:#a39d90;--red:#d7263d;--green:#1d9a5b;--ar:1.7778}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+button.pri{background:var(--red);border-color:var(--red);color:#fff;font-weight:600}
+button.go{background:var(--green);border-color:var(--green);color:#fff;font-weight:600}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+h1{font:700 26px/1 "Barlow Condensed",sans-serif;margin:0 auto 0 0;letter-spacing:.5px}
+h1 b{color:var(--red)}
+#status{font-size:13px;padding:4px 10px;border-radius:99px;background:var(--card);border:1px solid var(--line);white-space:nowrap}
+#status.on{border-color:var(--green);color:#7fe0ac}
+#status.hit{background:var(--red);border-color:var(--red);color:#fff}
+main{display:grid;gap:12px;padding:12px;max-width:1240px;margin:auto}
+@media(orientation:landscape) and (min-width:760px){main{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);align-items:start}}
+#cam{position:relative}
+#stage{position:relative;aspect-ratio:var(--ar);width:min(100%,calc(58vh * var(--ar)));margin:auto;background:#000;border-radius:12px;overflow:hidden;touch-action:none}
+#stage video,#stage canvas{position:absolute;inset:0;width:100%;height:100%}
+#stage video{object-fit:fill}
+#ov{cursor:crosshair}
+#nocam{position:absolute;inset:0;display:grid;place-content:center;gap:12px;text-align:center;padding:16px;color:var(--mute)}
+#nocam[hidden],[hidden]{display:none!important}
+#nocam svg{width:120px;height:120px;margin:auto}
+#loupe{position:absolute;width:110px;height:110px;border-radius:50%;border:2px solid var(--ink);pointer-events:none;display:none;top:8px;left:8px;background:#000}
+#calbar{display:none;margin-top:8px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;gap:8px;align-items:center;flex-wrap:wrap}
+#calbar.show{display:flex}
+#calbar span{flex:1 1 200px}
+#players{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px}
+.pl{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.pl.act{background:var(--red);border-color:var(--red);color:#fff}
+.pl .nm{font-weight:600;display:flex;justify-content:space-between;gap:6px}
+.pl .rem{font:700 clamp(48px,11vw,84px)/1 "Barlow Condensed",sans-serif;margin:4px 0}
+.pl .st{font-size:13px;opacity:.85}
+#turn{margin-top:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px}
+#turnhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+#turnhead b{font:700 34px/1 "Barlow Condensed",sans-serif}
+#chips{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.chip{min-height:64px;font:700 30px/1 "Barlow Condensed",sans-serif;background:var(--bg)}
+.chip.empty{color:var(--mute);font:400 15px/1 Inter,sans-serif;border-style:dashed}
+#co{font-size:15px;color:var(--mute);min-height:1.4em}
+#co b{color:var(--ink)}
+#acts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+#win{display:none;margin-top:12px;padding:16px;border-radius:12px;background:var(--green);color:#fff;text-align:center}
+#win.show{display:block}
+#win b{display:block;font:700 40px/1.1 "Barlow Condensed",sans-serif}
+dialog{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;padding:16px;width:min(440px,94vw)}
+dialog::backdrop{background:#000a}
+dialog h2{margin:0 0 12px;font:700 26px/1 "Barlow Condensed",sans-serif}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.row label{flex:1 1 150px}
+input[type=text],select{background:var(--bg);border:1px solid var(--line);border-radius:8px;min-height:44px;padding:0 10px;font-size:16px;width:100%}
+input[type=range]{width:100%;accent-color:var(--red)}
+input[type=checkbox]{width:22px;height:22px;accent-color:var(--red);vertical-align:middle}
+#mods{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#mods button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+#nums{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}
+#nums button{font:700 22px/1 "Barlow Condensed",sans-serif;padding:0}
+.help{font-size:14px;color:var(--mute)}
+.help li{margin:4px 0}
+#toast{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-weight:600;opacity:0;transition:opacity .2s;pointer-events:none;z-index:9}
+#toast.show{opacity:1}
+@media(prefers-reduced-motion:reduce){#toast{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Dart<b>cam</b></h1>
+  <span id="status">Camera uit</span>
+  <button id="bCal">Kalibreren</button>
+  <button id="bSet">Instellingen</button>
+  <button id="bNew">Nieuw spel</button>
+</header>
+<main>
+  <section id="cam">
+    <div id="stage">
+      <video id="vid" playsinline muted autoplay></video>
+      <canvas id="ov"></canvas>
+      <canvas id="loupe" width="220" height="220"></canvas>
+      <div id="nocam">
+        <svg viewBox="-50 -50 100 100" aria-hidden="true"><circle r="48" fill="#111"/><circle r="40" fill="#d7263d"/><circle r="36" fill="#f3ead8"/><circle r="26" fill="#1d9a5b"/><circle r="22" fill="#f3ead8"/><circle r="6" fill="#1d9a5b"/><circle r="3" fill="#d7263d"/></svg>
+        <span>Zet je telefoon op de standaard, schuin naast het bord, en start de camera.</span>
+        <button class="pri" id="bStart">Camera starten</button>
+      </div>
+    </div>
+    <div id="calbar"><span id="calmsg"></span><button id="calRedo">Opnieuw</button><button class="go" id="calDone">Klaar</button></div>
+  </section>
+  <section>
+    <div id="players"></div>
+    <div id="turn">
+      <div id="turnhead"><span id="who"></span><b id="ttot">0</b></div>
+      <div id="chips"></div>
+      <div id="co"></div>
+      <div id="acts"><button id="bUndo">Ongedaan</button><button id="bAdd">+ Pijl</button><button class="pri" id="bNext">Volgende</button></div>
+    </div>
+    <div id="win"><b id="wintxt"></b><button id="bLeg" style="margin-top:10px">Volgende leg</button></div>
+  </section>
+</main>
+
+<dialog id="dPad">
+  <h2 id="padTitle">Pijl invoeren</h2>
+  <div id="mods"><button data-m="1" aria-pressed="true">Enkel</button><button data-m="2" aria-pressed="false">Dubbel</button><button data-m="3" aria-pressed="false">Triple</button></div>
+  <div id="nums"></div>
+  <div class="row"><button id="padDel" style="flex:1">Pijl verwijderen</button><button id="padClose" style="flex:1">Annuleren</button></div>
+</dialog>
+
+<dialog id="dNew">
+  <h2>Nieuw spel</h2>
+  <form id="fNew">
+    <div class="row"><label>Spel<select id="nGame"><option>501</option><option>301</option><option>701</option><option>170</option></select></label>
+    <label><input type="checkbox" id="nDbl" checked> Double out</label></div>
+    <div class="row"><input type="text" id="nP1" placeholder="Speler 1" value="Speler 1"></div>
+    <div class="row"><input type="text" id="nP2" placeholder="Speler 2 (leeg = niet meedoen)"></div>
+    <div class="row"><input type="text" id="nP3" placeholder="Speler 3 (leeg = niet meedoen)"></div>
+    <div class="row"><input type="text" id="nP4" placeholder="Speler 4 (leeg = niet meedoen)"></div>
+    <div class="row"><button type="button" id="nCancel" style="flex:1">Annuleren</button><button class="pri" style="flex:1">Start</button></div>
+  </form>
+</dialog>
+
+<dialog id="dSet">
+  <h2>Instellingen</h2>
+  <div class="row"><label for="sSens">Gevoeligheid <span id="sSensV"></span></label><input type="range" id="sSens" min="1" max="10" step="1"></div>
+  <div class="row" id="zoomRow" hidden><label for="sZoom">Camera-zoom <span id="sZoomV"></span></label><input type="range" id="sZoom" min="1" max="1" step="0.1"></div>
+  <div class="row"><label><input type="checkbox" id="sAuto"> Pijlen automatisch herkennen</label></div>
+  <div class="row"><label><input type="checkbox" id="sVoice"> Score omroepen</label></div>
+  <div class="row"><label><input type="checkbox" id="sDebug"> Laat zien wat de camera ziet veranderen</label></div>
+  <ul class="help">
+    <li>Zet de telefoon schuin naast het bord (zo'n 30 tot 45 graden), op bordhoogte, zodat je de pijlen van opzij ziet. Recht ervoor verstoppen de flights de punt.</li>
+    <li>Goed, gelijkmatig licht (een ledring) helpt het meest.</li>
+    <li>Fout herkend? Tik op de pijl in het lijstje en kies de juiste score, of tik in het camerabeeld precies op de punt.</li>
+    <li>Pijlen eruit halen = volgende speler.</li>
+  </ul>
+  <div class="row"><button id="sClose" style="flex:1" class="go">Klaar</button></div>
+</dialog>
+<div id="toast"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const ORDER=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+const R={bi:6.35,bo:15.9,ti:99,to:107,di:162,do:170};
+const TARGET=[[0,170],[170,0],[0,-170],[-170,0]];
+const TNAMES=['dubbel 20 (boven)','dubbel 6 (rechts)','dubbel 3 (onder)','dubbel 11 (links)'];
+const KEY='dartcam.v1';
+
+/* ---------- opslag ---------- */
+let S={cal:null,set:{sens:5,auto:true,voice:true,debug:false,zoom:1},game:null};
+try{const s=JSON.parse(localStorage.getItem(KEY));if(s){S.cal=s.cal||null;Object.assign(S.set,s.set||{});S.game=s.game||null}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+/* ---------- wiskunde ---------- */
+function solveH(src,dst){
+  const A=[];
+  for(let i=0;i<4;i++){const[x,y]=src[i],[u,v]=dst[i];
+    A.push([x,y,1,0,0,0,-u*x,-u*y,u]);A.push([0,0,0,x,y,1,-v*x,-v*y,v]);}
+  for(let c=0;c<8;c++){let p=c;for(let r=c+1;r<8;r++)if(Math.abs(A[r][c])>Math.abs(A[p][c]))p=r;
+    [A[c],A[p]]=[A[p],A[c]];if(Math.abs(A[c][c])<1e-12)return null;
+    for(let r=0;r<8;r++)if(r!==c){const f=A[r][c]/A[c][c];for(let k=c;k<9;k++)A[r][k]-=f*A[c][k];}}
+  return[...A.map((r,i)=>r[8]/r[i]),1];
+}
+const ap=(H,x,y)=>{const w=H[6]*x+H[7]*y+H[8];return[(H[0]*x+H[1]*y+H[2])/w,(H[3]*x+H[4]*y+H[5])/w]};
+function inv(m){const[a,b,c,d,e,f,g,h,i]=m;const A=e*i-f*h,B=-(d*i-f*g),C=d*h-e*g,det=a*A+b*B+c*C;
+  return[A,-(b*i-c*h),b*f-c*e,B,a*i-c*g,-(a*f-c*d),C,-(a*h-b*g),a*e-b*d].map(v=>v/det);}
+function scoreAt(x,y){
+  const r=Math.hypot(x,y);
+  if(r<=R.bi)return{n:25,m:2};if(r<=R.bo)return{n:25,m:1};if(r>R.do)return{n:0,m:1};
+  const a=((90-Math.atan2(y,x)*180/Math.PI)+369)%360;const n=ORDER[Math.floor(a/18)%20];
+  return{n,m:r>=R.ti&&r<=R.to?3:r>=R.di?2:1};
+}
+const val=d=>d.n*d.m;
+const isDbl=d=>d.m===2;
+const lab=d=>d.n===0?'Mis':d.n===25?(d.m===2?'Bull':'25'):(d.m===3?'T':d.m===2?'D':'')+d.n;
+
+/* ---------- spel ---------- */
+function newGame(start,dbl,names){S.game={start,dbl,players:names,legs:names.map(()=>0),starter:0,turns:[]};save();render();}
+if(!S.game)S.game={start:501,dbl:true,players:['Speler 1'],legs:[0],starter:0,turns:[]};
+const G=()=>S.game;
+function compute(){
+  const g=G(),rem=g.players.map(()=>g.start),darts=g.players.map(()=>0),scored=g.players.map(()=>0);let winner=-1;
+  for(const t of g.turns){const before=rem[t.p];let r=before,bust=false;
+    for(const d of t.darts){const r2=r-val(d);
+      if(r2<0||(g.dbl&&r2===1)||(r2===0&&g.dbl&&!isDbl(d))){bust=true;break}
+      r=r2;if(r===0){winner=t.p;break}}
+    t.bust=bust;t.total=bust?0:before-r;rem[t.p]=bust?before:r;darts[t.p]+=t.darts.length;scored[t.p]+=t.total;}
+  return{rem,darts,scored,winner};
+}
+function lastTurn(){return G().turns[G().turns.length-1]}
+function curP(){const l=lastTurn();if(!l)return G().starter;return l.done?(l.p+1)%G().players.length:l.p}
+function openTurn(){const l=lastTurn();if(l&&!l.done)return l;const t={p:curP(),darts:[]};G().turns.push(t);return t}
+function turnFull(t){if(!t||t.done)return false;const c=compute();return t.darts.length>=3||t.bust||c.winner>=0}
+function addDart(d,tip){
+  if(compute().winner>=0)return;
+  const t=openTurn();if(turnFull(t)){toast('Beurt zit vol: haal de pijlen eruit of tik Volgende');return}
+  t.darts.push(tip?{...d,tip}:d);const c=compute();
+  if(c.winner>=0){say('Game shot!');G().legs[c.winner]++;}
+  else if(t.bust)say('Bust');
+  else if(t.darts.length===3)say(String(t.total));
+  save();render();
+}
+function nextTurn(){const t=lastTurn();if(t&&!t.done&&t.darts.length){t.done=true;save();render();}else if(t&&!t.done){/* lege beurt: sla over */t.done=true;save();render();}else{G().turns.push({p:curP(),darts:[],done:true});save();render();}}
+function undo(){const g=G();while(g.turns.length&&!g.turns[g.turns.length-1].darts.length)g.turns.pop();
+  const t=lastTurn();if(!t)return;const c=compute();if(c.winner>=0)g.legs[c.winner]--;t.done=false;t.darts.pop();save();render();}
+function nextLeg(){const g=G();g.turns=[];g.starter=(g.starter+1)%g.players.length;save();render();}
+
+/* uitgooi-suggestie */
+const OPTS=[];for(let n=20;n>=1;n--)OPTS.push({n,m:3});OPTS.push({n:25,m:1},{n:25,m:2});for(let n=20;n>=1;n--)OPTS.push({n,m:1});for(let n=20;n>=1;n--)OPTS.push({n,m:2});
+const DPREF=[20,16,18,12,10,8,14,6,4,2,19,17,15,13,11,9,7,5,3,1].map(n=>({n,m:2})).concat([{n:25,m:2}]);
+function checkout(rem,left){
+  const fin=G().dbl?DPREF:OPTS;if(rem>170||rem<2&&G().dbl)return null;
+  const f1=r=>fin.find(d=>val(d)===r);
+  for(let k=1;k<=left;k++){
+    if(k===1){const d=f1(rem);if(d)return[d]}
+    if(k===2)for(const a of OPTS){const d=f1(rem-val(a));if(d)return[a,d]}
+    if(k===3)for(const a of OPTS)for(const b of OPTS){const d=f1(rem-val(a)-val(b));if(d)return[a,b,d]}
+  }return null;
+}
+
+/* ---------- weergave ---------- */
+let editIdx=-1,mod=1;
+function render(){
+  const g=G(),c=compute(),P=curP(),t=lastTurn(),open=t&&!t.done?t:null;
+  $('players').innerHTML=g.players.map((n,i)=>{const avg=c.darts[i]?(c.scored[i]/c.darts[i]*3).toFixed(1):'–';
+    return`<div class="pl${i===P&&c.winner<0?' act':''}"><div class="nm"><span>${esc(n)}</span><span>${g.players.length>1?'legs '+g.legs[i]:''}</span></div><div class="rem">${c.rem[i]}</div><div class="st">gem. ${avg} · ${c.darts[i]} pijlen</div></div>`}).join('');
+  const ds=open?open.darts:[];
+  $('who').textContent=(g.players[P]||'')+(open&&open.bust?' · BUST':'')+' · '+g.start+(g.dbl?' double out':'');
+  $('ttot').textContent=open?(open.bust?'Bust':ds.reduce((s,d)=>s+val(d),0)):0;
+  $('chips').innerHTML=[0,1,2].map(i=>ds[i]?`<button class="chip" data-i="${i}" aria-label="Pijl ${i+1}: ${lab(ds[i])}, tik om te wijzigen">${lab(ds[i])}</button>`:`<button class="chip empty" data-i="${i}" ${i===ds.length?'':'disabled'}>pijl ${i+1}</button>`).join('');
+  const rem=c.rem[P]-(open&&!open.bust?ds.reduce((s,d)=>s+val(d),0):0),co=c.winner<0&&!(open&&open.bust)&&checkout(rem,3-ds.length);
+  $('co').innerHTML=co?`Uitgooien: <b>${co.map(lab).join(' · ')}</b>`:(c.winner<0&&open&&turnFull(open)?'Haal de pijlen eruit voor de volgende speler.':'');
+  $('win').classList.toggle('show',c.winner>=0);$('wintxt').textContent=c.winner>=0?g.players[c.winner]+' wint de leg!':'';
+  drawOv();
+}
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+let tt;function toast(m){const e=$('toast');e.textContent=m;e.classList.add('show');clearTimeout(tt);tt=setTimeout(()=>e.classList.remove('show'),1800)}
+function say(m){if(!S.set.voice||!window.speechSynthesis)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(m);u.lang='nl-NL';speechSynthesis.speak(u)}catch(e){}}
+function status(m,cls){const e=$('status');e.textContent=m;e.className=cls||''}
+
+/* ---------- toetsenbord ---------- */
+$('nums').innerHTML=[...Array(20)].map((_,i)=>`<button data-n="${i+1}">${i+1}</button>`).join('')+'<button data-n="25">25</button><button data-n="50">Bull</button><button data-n="0" style="grid-column:span 3">Mis</button>';
+function openPad(i){editIdx=i;mod=1;setMod();$('padTitle').textContent=i<0?'Pijl invoeren':'Pijl '+(i+1)+' wijzigen';$('padDel').hidden=i<0;$('dPad').showModal()}
+function setMod(){for(const b of $('mods').children)b.setAttribute('aria-pressed',+b.dataset.m===mod)}
+$('mods').onclick=e=>{const b=e.target.closest('button');if(b){mod=+b.dataset.m;setMod()}};
+$('nums').onclick=e=>{const b=e.target.closest('button');if(!b)return;let n=+b.dataset.n,m=mod;
+  if(n===50){n=25;m=2}else if(n===25)m=Math.min(m,2);else if(n===0)m=1;
+  const d={n,m};$('dPad').close();
+  if(editIdx<0)addDart(d);else{const t=lastTurn();if(t&&!t.done&&t.darts[editIdx]){const c0=compute();if(c0.winner>=0)G().legs[c0.winner]--;t.darts[editIdx]={...d,tip:t.darts[editIdx].tip};const c=compute();if(c.winner>=0)G().legs[c.winner]++;save();render()}}};
+$('padDel').onclick=()=>{const t=lastTurn();if(t&&!t.done){const c0=compute();if(c0.winner>=0)G().legs[c0.winner]--;t.darts.splice(editIdx,1);save();render()}$('dPad').close()};
+$('padClose').onclick=()=>$('dPad').close();
+$('chips').onclick=e=>{const b=e.target.closest('button');if(!b||b.disabled)return;const i=+b.dataset.i,t=lastTurn();if(t&&!t.done&&t.darts[i])openPad(i);else openPad(-1)};
+$('bAdd').onclick=()=>openPad(-1);
+$('bUndo').onclick=undo;
+$('bNext').onclick=()=>{nextTurn();resetRefs()};
+$('bLeg').onclick=nextLeg;
+$('bNew').onclick=()=>{const g=G();$('nGame').value=g.start;$('nDbl').checked=g.dbl;['nP1','nP2','nP3','nP4'].forEach((id,i)=>$(id).value=g.players[i]||'');$('dNew').showModal()};
+$('nCancel').onclick=()=>$('dNew').close();
+$('fNew').onsubmit=e=>{e.preventDefault();const names=['nP1','nP2','nP3','nP4'].map(id=>$(id).value.trim()).filter(Boolean);
+  newGame(+$('nGame').value,$('nDbl').checked,names.length?names:['Speler 1']);$('dNew').close();resetRefs()};
+
+/* ---------- instellingen ---------- */
+function syncSet(){$('sSens').value=S.set.sens;$('sSensV').textContent=S.set.sens;$('sAuto').checked=S.set.auto;$('sVoice').checked=S.set.voice;$('sDebug').checked=S.set.debug;$('sZoom').value=S.set.zoom;$('sZoomV').textContent=S.set.zoom+'×'}
+$('bSet').onclick=()=>{syncSet();$('dSet').showModal()};
+$('sClose').onclick=()=>$('dSet').close();
+$('sSens').oninput=e=>{S.set.sens=+e.target.value;syncSet();save()};
+$('sAuto').onchange=e=>{S.set.auto=e.target.checked;save();resetRefs()};
+$('sVoice').onchange=e=>{S.set.voice=e.target.checked;save()};
+$('sDebug').onchange=e=>{S.set.debug=e.target.checked;save();drawOv()};
+$('sZoom').oninput=e=>{S.set.zoom=+e.target.value;syncSet();save();applyZoom()};
+
+/* ---------- camera ---------- */
+const vid=$('vid'),ov=$('ov'),octx=ov.getContext('2d');
+let track=null,VW=0,VH=0,H=null,Hi=null;
+async function startCam(){
+  try{
+    const st=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+    vid.srcObject=st;track=st.getVideoTracks()[0];await vid.play();
+  }catch(e){status('Geen camera');toast('Camera niet beschikbaar: geef toestemming, en open de pagina via https');return}
+  await new Promise(r=>{if(vid.videoWidth)r();else vid.onloadedmetadata=r});
+  VW=vid.videoWidth;VH=vid.videoHeight;document.documentElement.style.setProperty('--ar',VW/VH);
+  $('nocam').hidden=true;
+  try{const cap=track.getCapabilities?.();if(cap&&cap.zoom){$('zoomRow').hidden=false;$('sZoom').min=cap.zoom.min;$('sZoom').max=Math.min(cap.zoom.max,8);$('sZoom').step=cap.zoom.step||0.1;applyZoom()}}catch(e){}
+  try{await navigator.wakeLock?.request('screen')}catch(e){}
+  sizeOv();
+  if(S.cal&&S.cal.length===4){buildH();status('Kijkt mee','on')}else startCal();
+  loop();
+}
+function applyZoom(){try{track&&track.applyConstraints({advanced:[{zoom:S.set.zoom}]})}catch(e){}}
+$('bStart').onclick=startCam;
+document.addEventListener('visibilitychange',async()=>{if(!document.hidden&&track)try{await navigator.wakeLock?.request('screen')}catch(e){}});
+
+function sizeOv(){const r=ov.getBoundingClientRect(),d=devicePixelRatio||1;ov.width=Math.round(r.width*d);ov.height=Math.round(r.height*d);drawOv()}
+const ro=new ResizeObserver(sizeOv);ro.observe(ov);
+
+/* ---------- kalibratie ---------- */
+let calMode=false,drag=-1;
+function startCal(){if(!VW){toast('Start eerst de camera');return}calMode=true;S.cal=[];H=null;calMsg();$('calbar').classList.add('show');status('Kalibreren');drawOv()}
+function calMsg(){const n=S.cal.length;$('calmsg').textContent=n<4?`Tik op de buitenrand van de ${TNAMES[n]} (${n+1}/4)`:'Klopt het raster met het bord? Sleep de punten bij als het niet past.';$('calDone').disabled=n<4}
+function buildH(){const pts=S.cal.map(([u,v])=>[u*VW,v*VH]);H=solveH(TARGET,pts);Hi=H&&inv(H);setupProc()}
+$('bCal').onclick=startCal;
+$('calRedo').onclick=startCal;
+$('calDone').onclick=()=>{calMode=false;$('calbar').classList.remove('show');save();buildH();resetRefs();status('Kijkt mee','on');drawOv()};
+const norm=e=>{const r=ov.getBoundingClientRect();return[(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height]};
+ov.addEventListener('pointerdown',e=>{
+  if(!VW)return;const p=norm(e);
+  if(calMode){
+    if(S.cal.length<4){S.cal.push(p);if(S.cal.length===4)buildH();calMsg();drawOv();drag=S.cal.length-1;}
+    else{let best=-1,bd=0.06;S.cal.forEach((q,i)=>{const d=Math.hypot((q[0]-p[0])*VW/VH,q[1]-p[1]);if(d<bd){bd=d;best=i}});drag=best}
+    if(drag>=0){ov.setPointerCapture(e.pointerId);loupe(p)}
+    return;
+  }
+  if(!H)return;const[bx,by]=ap(Hi,p[0]*VW,p[1]*VH);const d=scoreAt(bx,by);addDart(d,[p[0]*VW,p[1]*VH]);toast('Ingevoerd: '+lab(d));resetRefs(true);
+});
+ov.addEventListener('pointermove',e=>{if(drag<0)return;const p=norm(e).map(v=>Math.min(1,Math.max(0,v)));S.cal[drag]=p;if(S.cal.length===4)buildH();loupe(p);drawOv()});
+const endDrag=()=>{drag=-1;$('loupe').style.display='none'};
+ov.addEventListener('pointerup',endDrag);ov.addEventListener('pointercancel',endDrag);
+function loupe(p){const l=$('loupe'),c=l.getContext('2d'),s=60*VW/1000;l.style.display='block';l.style.left=(p[0]>.5?'8px':'auto');l.style.right=(p[0]>.5?'auto':'8px');
+  c.drawImage(vid,p[0]*VW-s,p[1]*VH-s,2*s,2*s,0,0,220,220);c.strokeStyle='#d7263d';c.lineWidth=2;c.beginPath();c.moveTo(110,90);c.lineTo(110,130);c.moveTo(90,110);c.lineTo(130,110);c.stroke()}
+
+/* ---------- overlay ---------- */
+let dbg=null,dbgT=0;
+function drawOv(){
+  const w=ov.width,h=ov.height;octx.clearRect(0,0,w,h);if(!VW)return;
+  const sx=w/VW,sy=h/VH,P=(x,y)=>{const[u,v]=ap(H,x,y);return[u*sx,v*sy]};
+  if(S.set.debug&&dbg&&performance.now()-dbgT<4000){octx.fillStyle='rgba(255,220,0,.6)';const k=dbg.k;
+    for(const i of dbg.px){const x=i%dbg.W,y=(i/dbg.W)|0;octx.fillRect((dbg.sx+x/k)*sx,(dbg.sy+y/k)*sy,Math.max(1,sx/k),Math.max(1,sy/k))}}
+  if(H){
+    octx.lineWidth=Math.max(1,w/600);octx.strokeStyle=calMode?'rgba(255,255,255,.9)':'rgba(255,255,255,.35)';
+    for(const r of[R.bo,R.ti,R.to,R.di,R.do]){octx.beginPath();for(let a=0;a<=72;a++){const[x,y]=P(r*Math.cos(a/72*2*Math.PI),r*Math.sin(a/72*2*Math.PI));a?octx.lineTo(x,y):octx.moveTo(x,y)}octx.stroke()}
+    octx.beginPath();for(let i=0;i<20;i++){const a=(90-9-18*i)*Math.PI/180,[x1,y1]=P(R.bo*Math.cos(a),R.bo*Math.sin(a)),[x2,y2]=P(R.do*Math.cos(a),R.do*Math.sin(a));octx.moveTo(x1,y1);octx.lineTo(x2,y2)}octx.stroke();
+    octx.fillStyle='#fff';octx.font=`600 ${Math.round(w/45)}px Inter,sans-serif`;octx.textAlign='center';octx.textBaseline='middle';
+    if(calMode)ORDER.forEach((n,i)=>{const a=(90-18*i)*Math.PI/180,[x,y]=P(190*Math.cos(a),190*Math.sin(a));octx.fillText(n,x,y)});
+  }
+  if(calMode)S.cal.forEach(([u,v],i)=>{octx.beginPath();octx.arc(u*w,v*h,Math.max(8,w/70),0,7);octx.fillStyle='rgba(215,38,61,.8)';octx.fill();octx.fillStyle='#fff';octx.fillText(i+1,u*w,v*h)});
+  const t=lastTurn();if(t&&!t.done)t.darts.forEach(d=>{if(!d.tip)return;const x=d.tip[0]*sx,y=d.tip[1]*sy;octx.beginPath();octx.arc(x,y,Math.max(6,w/90),0,7);octx.strokeStyle='#d7263d';octx.lineWidth=3;octx.stroke();octx.fillStyle='#fff';octx.font=`700 ${Math.round(w/35)}px "Barlow Condensed",sans-serif`;octx.fillText(lab(d),x,y-w/40)});
+}
+
+/* ---------- herkenning ---------- */
+const pc=document.createElement('canvas'),pctx=pc.getContext('2d',{willReadFrequently:true});
+let dirPrior=null,PR=null,ref=null,empty=null,prev=null,stable=0,moving=false,cool=0,b1,b2,lbl,stack;
+function setupProc(){
+  if(!H)return;let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;
+  for(let a=0;a<72;a++){const[u,v]=ap(H,290*Math.cos(a/72*2*Math.PI),290*Math.sin(a/72*2*Math.PI));x0=Math.min(x0,u);y0=Math.min(y0,v);x1=Math.max(x1,u);y1=Math.max(y1,v)}
+  x0=Math.max(0,Math.floor(x0));y0=Math.max(0,Math.floor(y0));x1=Math.min(VW,Math.ceil(x1));y1=Math.min(VH,Math.ceil(y1));
+  const sw=x1-x0,sh=y1-y0;if(sw<20||sh<20){PR=null;return}
+  const k=Math.min(1,720/Math.max(sw,sh)),W=Math.round(sw*k),Hh=Math.round(sh*k);
+  pc.width=W;pc.height=Hh;const mask=new Uint8Array(W*Hh);let board=0;
+  for(let y=0;y<Hh;y++)for(let x=0;x<W;x++){const[bx,by]=ap(Hi,x0+(x+.5)/k,y0+(y+.5)/k),r=Math.hypot(bx,by);if(r<=290)mask[y*W+x]=1;if(r<=170)board++}
+  PR={sx:x0,sy:y0,sw,sh,k,W,H:Hh,mask,board};b1=new Uint8Array(W*Hh);b2=new Uint8Array(W*Hh);lbl=new Int32Array(W*Hh);stack=new Int32Array(W*Hh);
+  resetRefs();
+}
+function resetRefs(keepEmpty){ref=null;prev=null;stable=0;moving=false;if(!keepEmpty)empty=null}
+function grab(){
+  const{W,H:h}=PR;pctx.drawImage(vid,PR.sx,PR.sy,PR.sw,PR.sh,0,0,W,h);const d=pctx.getImageData(0,0,W,h).data,n=W*h,f=new Uint8Array(n*3),t=new Uint16Array(n);
+  for(let c=0;c<3;c++){
+    for(let y=0;y<h;y++){const o=y*W;for(let x=1;x<W-1;x++)t[o+x]=d[4*(o+x-1)+c]+d[4*(o+x)+c]+d[4*(o+x+1)+c];t[o]=3*d[4*o+c];t[o+W-1]=3*d[4*(o+W-1)+c]}
+    for(let i=0;i<n;i++)f[3*i+c]=(t[Math.max(0,i-W)]+t[i]+t[Math.min(n-1,i+W)])/9;
+  }
+  return f;
+}
+const thr=()=>46-S.set.sens*3.5;
+const dpx=(a,b,i)=>{const j=3*i;return Math.max(Math.abs(a[j]-b[j]),Math.abs(a[j+1]-b[j+1]),Math.abs(a[j+2]-b[j+2]))};
+function diff(a,b,out){const T=thr(),m=PR.mask,n=out.length;let c=0;for(let i=0;i<n;i++){const v=m[i]&&dpx(a,b,i)>T?1:0;out[i]=v;c+=v}return c}
+function clean(src,dst){const W=PR.W,h=PR.H;let c=0;dst.fill(0);for(let y=1;y<h-1;y++)for(let x=1;x<W-1;x++){const i=y*W+x;if(!src[i])continue;
+  const s=src[i-1]+src[i+1]+src[i-W]+src[i+W]+src[i-W-1]+src[i-W+1]+src[i+W-1]+src[i+W+1];if(s>=3){dst[i]=1;c++}}return c}
+function blob(bin,g,rf){
+  const W=PR.W,h=PR.H,n=W*h;lbl.fill(0);const comps=[];let id=0;
+  for(let i=0;i<n;i++){if(!bin[i]||lbl[i])continue;id++;let sp=0,cnt=0,sx=0,sy=0;stack[sp++]=i;lbl[i]=id;
+    while(sp){const j=stack[--sp];cnt++;sx+=j%W;sy+=(j/W)|0;const x=j%W;
+      for(const k of[j-1,j+1,j-W,j+W,j-W-1,j-W+1,j+W-1,j+W+1]){if(k<0||k>=n||lbl[k]||!bin[k])continue;const kx=k%W;if(Math.abs(kx-x)>1)continue;lbl[k]=id;stack[sp++]=k}}
+    comps.push({id,cnt,cx:sx/cnt,cy:sy/cnt})}
+  if(!comps.length)return null;comps.sort((a,b)=>b.cnt-a.cnt);const big=comps[0],keep=new Set([big.id]);const reach=Math.sqrt(big.cnt)*3+20;
+  for(const c of comps.slice(1))if(c.cnt>=6&&Math.hypot(c.cx-big.cx,c.cy-big.cy)<reach)keep.add(c.id);
+  const px=[];for(let i=0;i<n;i++)if(keep.has(lbl[i]))px.push(i);
+  let mx=0,my=0;for(const i of px){mx+=i%W;my+=(i/W)|0}mx/=px.length;my/=px.length;
+  let xx=0,yy=0,xy=0;for(const i of px){const dx=i%W-mx,dy=((i/W)|0)-my;xx+=dx*dx;yy+=dy*dy;xy+=dx*dy}
+  const ang=.5*Math.atan2(2*xy,xx-yy),ux=Math.cos(ang),uy=Math.sin(ang);
+  let t0=1e9,t1=-1e9;const ts=px.map(i=>{const t=(i%W-mx)*ux+(((i/W)|0)-my)*uy;t0=Math.min(t0,t);t1=Math.max(t1,t);return t});
+  const L=t1-t0;let tip;
+  if(L<6){tip=[mx,my]}else{let a=0,b=0;const q=L*.22;ts.forEach(t=>{if(t<t0+q)a++;if(t>t1-q)b++});let lo=a<=b;
+    const conf=Math.abs(a-b)/Math.max(a,b,1);
+    if(conf<.3&&dirPrior){lo=ux*dirPrior[0]+uy*dirPrior[1]>0}
+    else if(conf>.45){const dx=lo?ux:-ux,dy=lo?uy:-uy;dirPrior=dirPrior?[dirPrior[0]*.7+dx*.3,dirPrior[1]*.7+dy*.3]:[dx,dy]}
+    const end=lo?t0:t1;
+    let sx=0,sy=0,c=0;px.forEach((i,j)=>{if(Math.abs(ts[j]-end)<=2){sx+=i%W;sy+=(i/W)|0;c++}});const s=lo?1.2:-1.2;tip=[sx/c+ux*s,sy/c+uy*s];
+    // punt volgen: ga voorbij het einde langs de as met lagere drempel
+    const ox=lo?-ux:ux,oy=lo?-uy:uy,px2=-oy,py2=ox,lowT=thr()*.4;let last=0,gap=0;
+    for(let st=1;st<=45&&gap<=3;st++){let hit=false;
+      for(let w=-1.5;w<=1.5;w+=.75){const x=Math.round(tip[0]+ox*st+px2*w),y=Math.round(tip[1]+oy*st+py2*w);if(x<1||y<1||x>=W-1||y>=h-1)continue;const i=y*W+x;if(PR.mask[i]&&dpx(g,rf,i)>lowT){hit=true;break}}
+      if(hit){last=st;gap=0}else gap++}
+    if(last>1)tip=[tip[0]+ox*(last-.5),tip[1]+oy*(last-.5)]}
+  return{px,tip,L};
+}
+function loop(){
+  setTimeout(loop,110);
+  if(!PR||calMode||!S.set.auto||!VW||vid.readyState<2||document.hidden)return;
+  const g=grab(),minPx=Math.max(14,PR.board*.0009),maxPx=PR.board*.15;
+  if(!prev||!ref){prev=g;ref=g.slice();if(!empty&&!(lastTurn()&&!lastTurn().done&&lastTurn().darts.length))empty=g.slice();return}
+  const motion=diff(g,prev,b1);prev=g;
+  if(motion>Math.max(25,PR.board*.002)){stable=0;moving=true;status('Beweging','on');return}
+  if(++stable<3)return;
+  const c=diff(g,ref,b1),cc=clean(b1,b2);
+  if(cc<minPx){if(!moving&&stable%5===0){for(let i=0;i<g.length;i++)ref[i]=(ref[i]*3+g[i])>>2;const t=lastTurn();if(!t||t.done||!t.darts.length)empty=ref.slice()}
+    if(moving)status('Kijkt mee','on');moving=false;return}
+  moving=false;
+  const t=lastTurn(),open=t&&!t.done?t:null,now=performance.now();
+  if(cc<=maxPx){
+    const bl=blob(b2,g,ref);ref=g.slice();
+    if(!bl||bl.px.length<minPx||now<cool||(open&&turnFull(open))){status('Kijkt mee','on');return}
+    if(empty){let same=0;const T=thr();for(const i of bl.px)if(dpx(g,empty,i)<=T)same++;if(same>bl.px.length*.6){status('Kijkt mee','on');return}}
+    const vx=PR.sx+(bl.tip[0]+.5)/PR.k,vy=PR.sy+(bl.tip[1]+.5)/PR.k,[bx,by]=ap(Hi,vx,vy),d=scoreAt(bx,by);
+    dbg={px:bl.px,W:PR.W,k:PR.k,sx:PR.sx,sy:PR.sy};dbgT=performance.now();
+    addDart(d,[vx,vy]);status('Pijl: '+lab(d),'hit');return;
+  }
+  // grote verandering: iemand voor het bord of pijlen eruit
+  let isEmpty=false;if(empty){const e=diff(g,empty,b1);isEmpty=clean(b1,b2)<minPx*2}
+  ref=g.slice();cool=now+1500;
+  if(open&&(open.darts.length&&isEmpty||turnFull(open))){nextTurn();status('Volgende speler','on');empty=isEmpty?g.slice():null}
+  else status('Kijkt mee','on');
+}
+window.__dartcam={scoreAt,solveH,ap,compute,checkout,get S(){return S}};
+
+syncSet();render();
+}
+</script>
+</body>
+</html>
